@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plant Breeding Simulator — F1–F12 × G×E</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="logo">🌱</span>
+      <div>
+        <h1>Plant Breeding Simulator</h1>
+        <p class="tagline">Full breeding schemes (F1 → F12) × genotype-by-environment scenarios · SNP / SSR marker genetics · genomic yield prediction</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="runStatus" class="status" role="status">Ready</span>
+      <button id="btnRun" class="btn btn-primary" onclick="runSimulation()">▶ Run Simulation</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ============ STEP 1: CROP & ENVIRONMENTS ============ -->
+  <section class="card">
+    <div class="card-head"><span class="step">1</span><h2>Crop &amp; Environments (G×E scenarios)</h2></div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="cropSelect">Crop</label>
+        <select id="cropSelect" onchange="loadCrop()"></select>
+        <p id="cropDesc" class="hint"></p>
+        <p id="cropNotes" class="hint notes"></p>
+      </div>
+      <div>
+        <label>Environments to include in the trial (G×E)</label>
+        <div id="envList" class="env-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STEP 2: MORPHOLOGICAL TRAITS ============ -->
+  <section class="card">
+    <div class="card-head"><span class="step">2</span><h2>Morphological traits — select &amp; parametrise</h2></div>
+    <p class="hint">Tick the traits in the ideotype. <b>Intercept</b> = population mean, <b>h²</b> = heritability (0–1), <b>weight</b> = importance in the multi-trait selection index. The <b>Yield</b> trait (auto-detected) drives genomic yield prediction.</p>
+    <div class="table-wrap">
+      <table id="traitsTable">
+        <thead>
+          <tr><th>Use</th><th>Trait</th><th>Units</th><th>Intercept</th><th>h²</th><th>Index weight</th><th>Role</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ STEP 3: GENETIC DATA ============ -->
+  <section class="card">
+    <div class="card-head"><span class="step">3</span><h2>Genetic data — SNP / SSR markers &amp; founders</h2></div>
+    <p class="hint">Effect = additive yield/ trait contribution <i>per copy</i> of the alternate allele (SNP allele <code>1</code>, or the first-listed SSR allele). Add your own QTL-linked markers, or upload real founder genotypes below.</p>
+    <div class="table-wrap">
+      <table id="markersTable">
+        <thead><tr id="markersHead"><th>Marker</th><th>Type</th><th>Pos (cM)</th><th>Alleles</th><th class="fx-head">Effects → traits</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="grid-2 marker-actions">
+      <div>
+        <button class="btn btn-ghost" onclick="addMarker('snp')">＋ Add SNP marker</button>
+        <button class="btn btn-ghost" onclick="addMarker('ssr')">＋ Add SSR marker</button>
+      </div>
+      <div class="field">
+        <label>Founder population</label>
+        <div class="seg" id="founderModeSeg">
+          <button class="seg-btn active" data-mode="auto" onclick="setFounderMode('auto')">Auto-generate</button>
+          <button class="seg-btn" data-mode="csv" onclick="setFounderMode('csv')">Upload CSV</button>
+        </div>
+        <div id="founderAuto">
+          <label class="mini" for="nFounders">Number of founder lines</label>
+          <input type="number" id="nFounders" min="2" max="50" value="8">
+        </div>
+        <div id="founderCsv" style="display:none">
+          <label class="mini" for="founderCsvText">Paste SNP/SSR genotype CSV (row 1 = headers <code>ID,SNP1,...,SSR1,...</code>; SNP cells 0/1/2, SSR cells like <code>120;124</code>)</label>
+          <textarea id="founderCsvText" rows="5" placeholder="ID,SNP_YLD1,SNP_HGT1,SSR_wms1&#10;P1,2,0,120;120&#10;P2,0,2,120;124&#10;P3,1,1,124;124"></textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STEP 4: BREEDING SCHEME ============ -->
+  <section class="card">
+    <div class="card-head"><span class="step">4</span><h2>Breeding scheme — F1 to F12 &amp; selection scenarios</h2></div>
+    <div class="scheme-grid">
+      <div class="field">
+        <label for="generations">Generations (F1–F12)</label>
+        <input type="range" id="generations" min="1" max="12" value="8" oninput="updateSliderLabels()">
+        <output id="generationsOut">F1 → F8</output>
+      </div>
+      <div class="field">
+        <label for="gxe">G×E intensity (crossover interactions)</label>
+        <input type="range" id="gxe" min="0" max="100" value="40" oninput="updateSliderLabels()">
+        <output id="gxeOut">40%</output>
+      </div>
+      <div class="field">
+        <label for="selfing">Selfing rate</label>
+        <input type="range" id="selfing" min="0" max="100" value="30" oninput="updateSliderLabels()">
+        <output id="selfingOut">30%</output>
+      </div>
+      <div class="field">
+        <label for="nParents">Selected parents / generation</label>
+        <input type="number" id="nParents" min="2" max="60" value="10">
+      </div>
+      <div class="field">
+        <label for="nFamilies">Cross families / generation</label>
+        <input type="number" id="nFamilies" min="1" max="60" value="10">
+      </div>
+      <div class="field">
+        <label for="nOffspring">Progeny per cross</label>
+        <input type="number" id="nOffspring" min="2" max="100" value="20">
+      </div>
+      <div class="field">
+        <label for="mating">Mating design</label>
+        <select id="mating">
+          <option value="random">Random mating</option>
+          <option value="assortative">Assortative (elite × elite)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="selMethod">Selection method</label>
+        <select id="selMethod">
+          <option value="gs">Genomic selection (RR-BLUP EBV)</option>
+          <option value="pheno">Phenotypic selection</option>
+          <option value="index">Multi-trait index</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="selEnv">Selection environment</label>
+        <select id="selEnv"></select>
+        <p class="hint mini">Pick where parents are selected — <b>MET</b> = multi-environment average.</p>
+      </div>
+      <div class="field">
+        <label for="seed">Random seed (reproducibility)</label>
+        <input type="number" id="seed" value="42">
+      </div>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <button class="btn btn-primary btn-big" onclick="runSimulation()">▶ Run full breeding programme (F1 → F12)</button>
+    <p class="hint self-end">Each run simulates founders → crosses → selection → next generation, with observed phenotypes always carrying heritability-scaled noise.</p>
+  </div>
+
+  <!-- ============ RESULTS ============ -->
+  <section id="results" class="results hidden">
+    <h2 class="section-title">Results — how the population thrives across generations &amp; environments</h2>
+
+    <div class="stat-cards" id="statCards"></div>
+
+    <div class="chart-grid">
+      <div class="card chart-card"><h3 id="chartYieldTitle">Yield gain across generations</h3><canvas id="chartYield"></canvas></div>
+      <div class="card chart-card"><h3>Allele frequency of yield markers</h3><canvas id="chartFreq"></canvas></div>
+      <div class="card chart-card"><h3>Champion vs founder — yield per environment (G×E)</h3><canvas id="chartEnv"></canvas></div>
+      <div class="card chart-card"><h3>Thrive profile (mean · stability · resilience)</h3><canvas id="chartThrive"></canvas></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Champion variety 🏆</h3>
+        <div id="championCard" class="champion"></div>
+      </div>
+      <div class="card">
+        <h3>Per-generation summary</h3>
+        <div class="table-wrap table-scroll">
+          <table id="genTable">
+            <thead><tr>
+              <th>Gen</th><th>Pop size</th><th>Avg yield</th><th>Best yield</th><th>Founder baseline</th><th>Parents</th><th>Env / method</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>How the simulation models plant thriving — model notes</h3>
+      <div id="modelNote" class="hint"></div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>Plant Breeding Simulator · quantitative genetics engine (additive QTL + RR-BLUP genomic selection + G×E) ·
+       built for the legume-yield-transferability project · <span id="cropCred"></span></p>
+  </footer>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
